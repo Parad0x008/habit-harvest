@@ -244,6 +244,10 @@ class Rules {
     return v;
   }
 
+  static LocalDate homeMonday(LocalDate day) {
+    return day.minusDays(day.getDayOfWeek().getValue() - 1L);
+  }
+
   static boolean active(JSONObject m, String d) {
     return d.compareTo(str(m, "start")) >= 0
         && (str(m, "end").isEmpty() || d.compareTo(str(m, "end")) <= 0);

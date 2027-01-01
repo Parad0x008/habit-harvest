@@ -1561,16 +1561,23 @@ public class Main extends Activity {
     ring.setContentDescription(Math.round(ratio * 100) + " percent");
     click(hero, () -> go("Calendar"));
     LinearLayout days = row(hero);
-    for (int i = 6; i >= 0; i--) {
-      String d = now.minusDays(i).toString();
+    days.setTag("home-week");
+    days.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+    LocalDate monday = homeMonday(now);
+    for (int i = 0; i < 7; i++) {
+      LocalDate date = monday.plusDays(i);
+      String d = date.toString();
       TextView t =
           text(
-              now.minusDays(i).format(DateTimeFormatter.ofPattern("EEEEE")),
+              date.format(DateTimeFormatter.ofPattern("EEEEE")),
               12,
               d.equals(today) ? bg : ink,
               true);
       t.setGravity(17);
       t.setMinHeight(dp(31));
+      t.setTag(d);
+      t.setSelected(d.equals(today));
+      t.setContentDescription(date.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy")));
       t.setBackground(
           shape(
               d.equals(today)
@@ -4445,9 +4452,10 @@ public class Main extends Activity {
     link(c, "Browse all releases", () -> openRelease(""));
     String[][] entries = {
       {
-        "2.4.0 beta 1",
-        "Icon and color fixes, drag-to-reorder dashboard, daily backups, version history and GitHub"
-            + " update checks. Add resizable Today, Week and Month widgets from Settings."
+        "2.4.0",
+        "Today shows Monday through Sunday. Icon and color fixes, drag-to-reorder dashboard, daily"
+            + " backups, version history and GitHub update checks. Add resizable Today, Week and"
+            + " Month widgets from Settings."
       },
       {"2.3.0", "Habit Harvest branding, searchable icons and 20 colors."},
       {"2.2", "Setup guides, visual pickers and complete monthly calendars."},

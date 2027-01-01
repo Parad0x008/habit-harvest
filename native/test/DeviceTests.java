@@ -166,6 +166,30 @@ public class DeviceTests extends Instrumentation {
                 sub(a.m, "days").has(d) && !list(a.m, "moments").isEmpty(), "sample day missing");
             a.day(d);
           });
+      run("home-card", () -> a.go("Today"));
+      run(
+          "monday-sunday",
+          () -> {
+            LinearLayout strip = a.body.findViewWithTag("home-week");
+            require(strip.getChildCount() == 7, "week size");
+            LocalDate first = now.with(DayOfWeek.MONDAY);
+            for (int i = 0; i < 7; i++) {
+              TextView cell = (TextView) strip.getChildAt(i);
+              LocalDate expected = first.plusDays(i);
+              require(
+                  expected.toString().equals(cell.getTag())
+                      && cell.isSelected() == expected.equals(now),
+                  "week date " + expected);
+              require(
+                  cell.getText()
+                          .toString()
+                          .equals(
+                              expected.format(
+                                  java.time.format.DateTimeFormatter.ofPattern("EEEEE")))
+                      && cell.getWidth() > 0,
+                  "weekday " + i);
+            }
+          });
       run("month", () -> a.go("Calendar"));
       run(
           "full-mission",

@@ -93,7 +93,7 @@ Try **hydration**, **gym** or **meditation** in the icon picker. For measurement
 <td>
 
 **[Download Habit Harvest](https://github.com/Parad0x008/habit-harvest/releases/latest/download/Habit-Harvest.apk)** · Android 8.0 or newer  
-Version 2.3.0 is about **2.4 MiB**. [Latest checksum](https://github.com/Parad0x008/habit-harvest/releases/latest/download/SHA256SUMS) · [Release notes](https://github.com/Parad0x008/habit-harvest/releases/latest)
+Version 2.4.0 is about **2.4 MiB**. [Latest checksum](https://github.com/Parad0x008/habit-harvest/releases/latest/download/SHA256SUMS) · [Release notes](https://github.com/Parad0x008/habit-harvest/releases/latest)
 
 1. Scan the QR code or follow the download link on your phone.
 2. Open the APK. If Android asks, temporarily allow installs from that browser.
@@ -117,24 +117,22 @@ Version 2.3.0 is about **2.4 MiB**. [Latest checksum](https://github.com/Parad0x
 
 | What happens on your phone | What you control |
 | --- | --- |
-| Stable 2.3.0 requests no internet permission. The 2.4 beta uses internet access only for a GitHub release check when you request it. Check-ins, charts and reminders work offline. | No account or cloud service is needed. You decide when to export a file. |
+| Habit Harvest uses internet access only for a GitHub release check when you request it. Check-ins, charts and reminders work offline. | No account or cloud service is needed. You decide when to export a file. |
 | Local records use **AES-256-GCM** with a device key held in Android Keystore. | Set an app PIN or use device unlock under **Settings → Privacy & data**. |
-| Android cloud backup is disabled. The beta offers seven encrypted daily copies on this phone. Clearing app data or uninstalling removes them. | Use **Encrypted backup** before changing phones. Keep the password safe and protect readable CSV exports. |
+| Android cloud backup is disabled. Habit Harvest offers seven encrypted daily copies on this phone. Clearing app data or uninstalling removes them. | Use **Encrypted backup** before changing phones. Keep the password safe and protect readable CSV exports. |
 
 ## Releases
 
 | Version | Channel | Highlights |
 | --- | --- | --- |
-| [2.4.0-beta.1](https://github.com/Parad0x008/habit-harvest/releases/tag/v2.4.0-beta.1) | **Testing only** | Icon and colour fixes, draggable dashboard, release history, on-demand GitHub checks, optional daily backups and three resizable home screen widgets |
-| [2.3.0](https://github.com/Parad0x008/habit-harvest/releases/tag/v2.3.0) | **Stable** | Habit Harvest name and launcher icon, searchable icons and expanded colours |
+| [2.4.0](https://github.com/Parad0x008/habit-harvest/releases/tag/v2.4.0) | **Stable** | Monday–Sunday Today card, icon and colour fixes, draggable dashboard, release history, on-demand GitHub checks, optional daily backups and three resizable home screen widgets |
+| [2.3.0](https://github.com/Parad0x008/habit-harvest/releases/tag/v2.3.0) | Previous | Habit Harvest name and launcher icon, searchable icons and expanded colours |
 | 2.2 | Previous | Guided setup, full month layout and visual pickers |
 | 2.1 | Previous | Offline insights and chart smoothing |
 | 2.0 | Previous | Native Android app and encrypted local records |
 
-> **Testing the beta?** Make an encrypted export before installing. The beta updates the stable app in place. Android blocks installing a lower version over the beta. Keep your export if you plan to uninstall and return to stable.
-
 <details>
-<summary><b>Testing preview</b> · Android home screen widgets</summary>
+<summary><b>Android home screen widgets</b> · Today, Week and Month</summary>
 
 | Month on the launcher | Per-widget settings |
 |:---:|:---:|

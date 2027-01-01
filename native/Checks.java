@@ -15,6 +15,14 @@ public class Checks {
   }
 
   public static void main(String[] args) throws Exception {
+    LocalDate monday = LocalDate.of(2026, 12, 28);
+    for (int offset = 0; offset < 7; offset++)
+      test(homeMonday(monday.plusDays(offset)).equals(monday), "Home week day " + (offset + 1));
+    test(
+        homeMonday(LocalDate.of(2027, 1, 4)).equals(monday.plusWeeks(1)), "Sunday to Monday reset");
+    test(
+        homeMonday(LocalDate.of(2028, 2, 29)).plusDays(6).equals(LocalDate.of(2028, 3, 5)),
+        "Leap week");
     LocalDate day = LocalDate.of(2027, 1, 1);
     JSONObject m = create("Discipline 2027", day);
     validate(m);
