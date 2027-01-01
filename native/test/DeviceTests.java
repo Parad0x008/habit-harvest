@@ -29,6 +29,7 @@ public class DeviceTests extends Instrumentation {
           try {
             r.run();
             cases++;
+            android.util.Log.i("HHTests", name);
             log.append(name + " ");
           } catch (Throwable e) {
             failure = e;
@@ -103,6 +104,37 @@ public class DeviceTests extends Instrumentation {
       require(
           prev <= a.scroll.getHeight(),
           "month below fold " + first + " " + prev + "/" + a.scroll.getHeight());
+  }
+
+  void touch(View v, int delta) {
+    SystemClock.sleep(700);
+    waitForIdleSync();
+    int[] xy = new int[2];
+    runOnMainSync(
+        () -> {
+          View live = v instanceof GridView ? ((GridView) v).getChildAt(0) : v;
+          live.getLocationOnScreen(xy);
+          xy[0] += live.getWidth() / 2;
+          xy[1] += live.getHeight() / 2;
+        });
+    log.append("XY=" + xy[0] + "," + xy[1] + " " + v.getWidth() + "by" + v.getHeight() + " ");
+    long time = SystemClock.uptimeMillis();
+    for (int i = 0; i <= 6; i++) {
+      MotionEvent ev =
+          MotionEvent.obtain(
+              time,
+              SystemClock.uptimeMillis(),
+              i == 0 ? 0 : i == 6 ? 1 : 2,
+              xy[0],
+              xy[1] + delta * Math.min(i, 5) / 5,
+              0);
+      ev.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+      sendPointerSync(ev);
+      ev.recycle();
+      SystemClock.sleep(20);
+    }
+    SystemClock.sleep(320);
+    waitForIdleSync();
   }
 
   public void onStart() {
@@ -349,8 +381,133 @@ public class DeviceTests extends Instrumentation {
             require(
                 g.getCount() == 1 && ((ImageView) g.getChildAt(0)).getDrawable() != null,
                 "missing result");
-            g.performItemClick(g.getChildAt(0), 0, 0);
+          });
+      if (failure == null) {
+        GridView g = a.panel.getWindow().getDecorView().findViewWithTag("iconGrid");
+        touch(g, 0);
+      }
+      run(
+          "touch-selection",
+          () -> {
             require(resultIcon[0].equals("lc_dumbbell"), "selection");
+          });
+      run(
+          "dashboard-order",
+          () -> {
+            a.layout();
+            require(a.body.findViewWithTag("drag0") != null, "missing handle");
+          });
+      String[] first = {""};
+      run(
+          "drag-start",
+          () -> {
+            first[0] = a.widgets().get(0);
+            a.scroll.scrollTo(
+                0,
+                ((View) a.body.findViewWithTag("drag0").getParent().getParent()).getTop()
+                    - a.dp(80));
+          });
+      SystemClock.sleep(350);
+      if (failure == null) touch(a.body.findViewWithTag("drag0"), a.dp(68));
+      run("drag-result", () -> require(a.widgets().get(1).equals(first[0]), "order"));
+      run(
+          "releases",
+          () -> {
+            a.versions();
+            JSONObject asset = obj("name", "release.apk");
+            JSONArray data =
+                new JSONArray()
+                    .put(obj("tag_name", "v2.3.0", "assets", new JSONArray().put(asset)))
+                    .put(
+                        obj(
+                            "tag_name",
+                            "v2.4.0-beta.2",
+                            "prerelease",
+                            true,
+                            "assets",
+                            new JSONArray().put(asset)));
+            require(
+                Main.newest(data, true).equals("v2.4.0-beta.2")
+                    && Main.newest(data, false).equals("v2.3.0")
+                    && Main.compareVersions("v2.4.0", "2.4.0-beta.1") > 0,
+                "release check");
+          });
+      run(
+          "daily-schedule",
+          () -> {
+            Main.Daily.schedule(a, true);
+            require(
+                a.getSystemService(android.app.job.JobScheduler.class).getPendingJob(Main.Daily.ID)
+                    != null,
+                "job");
+            Main.Daily.schedule(a, false);
+            a.save();
+          });
+      if (failure == null) require(Main.Daily.backup(a, true), "daily save");
+      run(
+          "daily-restore",
+          () -> {
+            try {
+              String key = Main.Daily.dates(a).get(0);
+              java.io.File file = new java.io.File(Main.Daily.dir(a), key);
+              String raw = new String(new android.util.AtomicFile(file).readFully(), "UTF-8");
+              require(raw.startsWith("M2.") && a.unpack(raw).has("m"), "restore");
+              for (int index = 1; index < 9; index++)
+                Main.Daily.write(a, raw, LocalDate.now().minusDays(index).toString());
+              require(
+                  Main.Daily.dates(a).size() == 7
+                      && Main.Daily.dates(a).get(6).equals(LocalDate.now().minusDays(6).toString()),
+                  "retention");
+              Main.Daily.clear(a);
+            } catch (Exception e) {
+              throw new RuntimeException(e);
+            }
+          });
+      run(
+          "appearance-now",
+          () -> {
+            JSONObject current = list(a.m, "qs").get(0);
+            JSONObject previous = copy(current);
+            put(current, "color", "#fb923c");
+            put(current, "icon", "heart");
+            require(
+                a.iconTint(a.look(previous)) == a.iconTint(current)
+                    && str(a.look(previous), "icon").equals("heart"),
+                "style");
+          });
+      run("widget-settings", a::widgetSettings);
+      run(
+          "widget-render",
+          () -> {
+            android.appwidget.AppWidgetManager manager =
+                android.appwidget.AppWidgetManager.getInstance(a);
+            for (int kind = 0; kind < 3; kind++) {
+              final Class<?> provider = Widgets.TYPES[kind];
+              require(
+                  manager.getInstalledProviders().stream()
+                      .anyMatch(
+                          info ->
+                              info.provider.getClassName().equals(provider.getName())
+                                  && info.resizeMode == 3),
+                  "missing widget " + kind);
+              for (int[] size : new int[][] {{160, 98}, {280, 180}, {360, 530}}) {
+                RemoteViews rv = Widgets.render(a, a.m, -100, kind, size[0], size[1]);
+                View v = rv.apply(a, new FrameLayout(a));
+                v.measure(
+                    View.MeasureSpec.makeMeasureSpec(a.dp(size[0]), 1073741824),
+                    View.MeasureSpec.makeMeasureSpec(a.dp(size[1]), 1073741824));
+                v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
+                require(
+                    ((TextView) v.findViewById(R.id.harvestInfo)).getText().length() > 0,
+                    "empty widget");
+                if (size[1] > 150)
+                  require(v.findViewById(R.id.harvestPlot).getHeight() > 0, "missing plot");
+              }
+            }
+            Widgets.prefs(a).edit().putBoolean("hide-100", true).apply();
+            View hidden = Widgets.render(a, a.m, -100, 2, 320, 480).apply(a, new FrameLayout(a));
+            require(hidden.findViewById(R.id.harvestPlot).getVisibility() == View.GONE, "privacy");
+            Widgets.prefs(a).edit().remove("hide-100").apply();
           });
       run("edit-groups", () -> a.drawPool(sub(a.root, "setup"), sub(a.root, "setup")));
       run("editor", () -> a.note(d, null, null, null));

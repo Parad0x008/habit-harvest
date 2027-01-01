@@ -647,11 +647,17 @@ public class Main extends Activity {
             ImageView tile = old == null ? new ImageView(Main.this) : (ImageView) old;
             String id = getItem(pos);
             boolean on = id.equals(selected);
-            tile.setLayoutParams(new AbsListView.LayoutParams(F, dp(56)));
+            // GridView owns the recycled layout parameters, including attachment flags.
+            tile.setMinimumHeight(dp(56));
             tile.setScaleType(ImageView.ScaleType.CENTER);
             tile.setImageDrawable(icon(id, on ? mint : ink, 26));
             tile.setContentDescription(iconName(id));
-            tile.setTooltipText(iconName(id));
+
+            tile.setOnClickListener(
+                v -> {
+                  dialog.dismiss();
+                  fn.accept(id);
+                });
             tile.setSelected(on);
             GradientDrawable back = shape(on ? wash() : raised, 16);
             if (on) back.setStroke(dp(2), mint);
@@ -686,12 +692,6 @@ public class Main extends Activity {
     pad(count, 0, 8);
     add(root, count, 0);
     grid.setAdapter(adapter);
-    grid.setOnItemClickListener(
-        (parent, v, pos, i) -> {
-          String id = matches.get(pos);
-          dialog.dismiss();
-          fn.accept(id);
-        });
     root.addView(grid, new LinearLayout.LayoutParams(F, 0, 1));
     dialog
         .getWindow()
@@ -1131,6 +1131,10 @@ public class Main extends Activity {
   }
 
   String read(int n) {
+    return readState(db, n);
+  }
+
+  static String readState(SQLiteDatabase db, int n) {
     StringBuilder result = new StringBuilder();
     for (int i = 1; ; i += 100000)
       try (Cursor cursor =
@@ -1166,6 +1170,7 @@ public class Main extends Activity {
       } finally {
         db.endTransaction();
       }
+      Widgets.refresh(this);
       return true;
     } catch (Exception ex) {
       toast("Could not save. Check free storage and try again.");
@@ -1178,6 +1183,7 @@ public class Main extends Activity {
   }
 
   void purge() {
+    Daily.clear(this);
     db.execSQL("DELETE FROM state WHERE id>1");
     sp.edit().putLong("snapshot", System.currentTimeMillis()).apply();
   }
@@ -1231,12 +1237,31 @@ public class Main extends Activity {
     route(getIntent());
     if (current == null) go("Today");
     if (m != null) sync(false);
+    if (ready && m != null && sp.getBoolean(Daily.KEY, false)) {
+      try {
+        Daily.schedule(this, true);
+      } catch (Exception e) {
+        toast("Check daily backup settings");
+      }
+      new Thread(() -> Daily.backup(getApplicationContext(), false)).start();
+    }
   }
 
   void route(Intent intent) {
     String route = intent.getStringExtra("date");
     if (m == null || route == null) return;
-    if (route.equals("group")) {
+    if (route.equals("widget-settings")) {
+      go("Today");
+      push(this::widgetSettings);
+    } else if (route.equals("widget-home")) go("Today");
+    else if (route.equals("widget-check")) {
+      go("Today");
+      if (active(m, today)) {
+        if (sub(m, "days").has(today)) day(today);
+        else check(today);
+      }
+    } else if (Arrays.asList(Widgets.links).contains(route)) go(route);
+    else if (route.equals("group")) {
       go("Today");
       String[] due = sp.getString("deliveredGroup", "daily").split(",");
       choose(
@@ -1315,6 +1340,7 @@ public class Main extends Activity {
     handler.removeCallbacks(midnight);
     String date = LocalDate.now().toString();
     if (!date.equals(today)) {
+      Widgets.refresh(this);
       today = date;
       go("Today");
       toast("New day. Earlier drafts are in Calendar.");
@@ -1570,13 +1596,7 @@ public class Main extends Activity {
           JSONObject q = qs.get(i);
           TextView t = text("", 1, mint, false);
           t.setCompoundDrawables(
-              icon(
-                  str(q, "icon"),
-                  str(sub(m, "drafts").optJSONObject(today), uid(q)).isEmpty() ? subtle : mint,
-                  19),
-              null,
-              null,
-              null);
+              icon(str(look(q), "icon"), iconTint(look(q)), 19), null, null, null);
           flex(z, t);
         }
         small(z, qs.isEmpty() ? "Nothing due" : qs.size() + " cards");
@@ -1842,7 +1862,11 @@ public class Main extends Activity {
       bar.getLayoutParams().height = dp(4);
     }
     TextView heading = title(body, steps[step]);
-    heading.setCompoundDrawables(icon(setupIcons[step], mint, 26), null, null, null);
+    heading.setCompoundDrawables(
+        step == 0 ? icon(str(n, "icon"), iconTint(n), 26) : icon(setupIcons[step], mint, 26),
+        null,
+        null,
+        null);
     heading.setCompoundDrawablePadding(dp(12));
     small(body, guides[step][0]);
     JSONObject pref = sub(n, "prefs");
@@ -1851,6 +1875,7 @@ public class Main extends Activity {
         field(body, n, "name", "Mission name");
         select(body, n, "icon", "Mission icon", glyphs);
         select(body, n, "color", "Icon color", palette);
+        styleSave(n, m);
         if (m == null) {
           date(body, "Start", LocalDate.parse(str(n, "start")), v -> put(n, "start", v.toString()));
           action(
@@ -2170,6 +2195,29 @@ public class Main extends Activity {
     push(() -> drawQuestion(n, q));
   }
 
+  void styleSave(JSONObject draft, JSONObject original) {
+    if (original == null
+        || str(original, "icon").equals(str(draft, "icon"))
+            && str(original, "color").equals(str(draft, "color"))) return;
+    action(
+        body,
+        "Apply icon and color now",
+        () -> {
+          put(original, "icon", str(draft, "icon"));
+          if (draft.has("color")) put(original, "color", str(draft, "color"));
+          audit("Updated icon and color · " + (original == m ? "Mission" : str(original, "label")));
+          if (save()) {
+            toast("Appearance saved");
+            redraw();
+          }
+        });
+  }
+
+  JSONObject look(JSONObject q) {
+    JSONObject live = m == null ? null : find(m, "qs", uid(q));
+    return live == null ? q : live;
+  }
+
   void drawQuestion(JSONObject n, JSONObject q) {
     page("Edit card", () -> drawQuestion(n, q), false);
     field(body, q, "label", "Question");
@@ -2178,6 +2226,7 @@ public class Main extends Activity {
     field(body, q, "description", "Definition");
     select(body, q, "icon", "Icon", glyphs);
     select(body, q, "color", "Icon color", palette);
+    styleSave(q, m == null ? null : find(m, "qs", uid(q)));
     String type = str(q, "type");
     action(
         body,
@@ -2509,8 +2558,8 @@ public class Main extends Activity {
       if (focus) {
         TextView symbol = text("", 1, mint, false);
         symbol.setGravity(17);
-        int tint = iconTint(q);
-        symbol.setCompoundDrawables(null, icon(str(q, "icon"), tint, 46), null, null);
+        int tint = iconTint(look(q));
+        symbol.setCompoundDrawables(null, icon(str(look(q), "icon"), tint, 46), null, null);
         pad(symbol, 0, 14);
         add(l, symbol, 12);
       }
@@ -4120,6 +4169,116 @@ public class Main extends Activity {
     push(this::settingsPage);
   }
 
+  LinearLayout widgetPanel;
+  boolean awaitingPin;
+
+  public void onWindowFocusChanged(boolean focused) {
+    super.onWindowFocusChanged(focused);
+    if (focused
+        && awaitingPin
+        && body != null
+        && body == widgetPanel
+        && panel == null
+        && !locking
+        && !pinClosed) {
+      awaitingPin = false;
+      LinearLayout before = body;
+      handler.postDelayed(
+          () -> {
+            if (!isDestroyed() && body == before) redraw();
+          },
+          400);
+    }
+  }
+
+  void widgetSettings() {
+    page("Home screen widgets", this::widgetSettings, false);
+    widgetPanel = body;
+    small(
+        body,
+        "Choose a widget to place it on your home screen, then hold its edges to resize. Your"
+            + " launcher sets the maximum size.");
+    SharedPreferences prefs = Widgets.prefs(this);
+    android.appwidget.AppWidgetManager manager =
+        android.appwidget.AppWidgetManager.getInstance(this);
+    for (int i = 0; i < Widgets.names.length; i++) {
+      int kind = i;
+      String[] icons = {"check", "activity", "calendar_days"};
+      String[] details = {
+        "Check in or reopen today’s record",
+        "See the current week at a glance",
+        "Expand to fill a home screen page"
+      };
+      item(
+          body,
+          icons[i],
+          Widgets.names[i],
+          details[i],
+          () -> {
+            try {
+              if (manager.isRequestPinAppWidgetSupported()
+                  && manager.requestPinAppWidget(
+                      new ComponentName(this, Widgets.TYPES[kind]), null, null)) {
+                awaitingPin = true;
+                return;
+              }
+            } catch (Exception ignored) {
+            }
+            toast("Long press the home screen, open Widgets and choose Habit Harvest.");
+          });
+    }
+    small(
+        body,
+        "Green means met, coral means missed and blue means logged without a score. Gold dots mark"
+            + " free days. Tap the dates to open Calendar.");
+    head(body, "On your home screen");
+    boolean found = false;
+    for (int i = 0; i < 3; i++)
+      for (int id : Widgets.ids(this, i)) {
+        found = true;
+        LinearLayout c = card(body);
+        head(c, Widgets.names[i] + "  ·  #" + id);
+        widgetOption(c, prefs, "theme" + id, "Theme", Widgets.styles);
+        widgetOption(c, prefs, "link" + id, "Shortcut", Widgets.links);
+        toggle(
+            c,
+            "Hide progress",
+            prefs.getBoolean("hide" + id, false),
+            enabled -> {
+              prefs.edit().putBoolean("hide" + id, enabled).apply();
+              Widgets.refresh(this);
+            });
+      }
+    if (!found)
+      small(body, "Add a widget first. You can change its theme, shortcut and privacy here.");
+    if (Widgets.locked(this)) small(body, "App lock is on. Progress stays hidden on every widget.");
+    action(
+        body,
+        "Refresh widgets",
+        () -> {
+          Widgets.refresh(this);
+          redraw();
+        });
+  }
+
+  void widgetOption(
+      LinearLayout c, SharedPreferences pref, String key, String name, String[] opts) {
+    String value = pref.getString(key, opts[0]);
+    action(
+        c,
+        name + "  ·  " + value,
+        () ->
+            choices(
+                name,
+                opts,
+                value,
+                s -> {
+                  pref.edit().putString(key, s).apply();
+                  Widgets.refresh(this);
+                  redraw();
+                }));
+  }
+
   void settingsPage() {
     page("Settings", this::settingsPage, false);
     head(body, "Mission");
@@ -4127,10 +4286,13 @@ public class Main extends Activity {
       int j = i;
       item(
           body,
-          new String[] {"flag", "target", "list", "ticket", "activity"}[i],
+          i == 0
+              ? str(m, "icon")
+              : new String[] {"flag", "target", "list", "ticket", "activity"}[i],
           steps[i],
           "",
-          () -> configure(j));
+          () -> configure(j),
+          i == 0 ? iconTint(m) : mint);
     }
     item(
         body,
@@ -4142,13 +4304,165 @@ public class Main extends Activity {
     item(body, "menu", "Dashboard & navigation", "", () -> push(this::layout));
     item(
         body,
+        "grid",
+        "Home screen widgets",
+        "Today, Week and Month",
+        () -> push(this::widgetSettings));
+    item(
+        body,
         "lock",
         "Privacy & data",
         "Backups, recovery and archives",
         () -> push(this::privacy));
-    head(body, "Change history");
-    for (JSONObject x : list(m, "audit"))
-      small(body, new Date(x.optLong("at")) + " · " + str(x, "action"));
+    item(
+        body,
+        "lc_file_clock",
+        "Change history",
+        "Version " + version() + " · Check for updates",
+        () -> push(this::versions));
+  }
+
+  String version() {
+    try {
+      return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+    } catch (Exception e) {
+      return "Unknown";
+    }
+  }
+
+  static int compareVersions(String a, String b) {
+    String[] x = a.replaceFirst("^v", "").split("-", 2), y = b.replaceFirst("^v", "").split("-", 2);
+
+    for (int i = 0; i < 3; i++) {
+      int c =
+          Integer.compare(
+              Integer.parseInt(x[0].split("[.]")[i]), Integer.parseInt(y[0].split("[.]")[i]));
+      if (c != 0) return c;
+    }
+    if (x.length != y.length) return x.length == 1 ? 1 : -1;
+    if (x.length == 1) return 0;
+    return Integer.compare(
+        Integer.parseInt(x[1].substring(x[1].lastIndexOf('.') + 1)),
+        Integer.parseInt(y[1].substring(y[1].lastIndexOf('.') + 1)));
+  }
+
+  static final String REPO = "https://github.com/Parad0x008/habit-harvest";
+
+  static String newest(JSONArray releases, boolean beta) {
+    String best = "";
+    for (int i = 0; i < releases.length(); i++) {
+      JSONObject r = releases.optJSONObject(i);
+      if (r == null || yes(r, "draft") || !beta && yes(r, "prerelease")) continue;
+      String tag = str(r, "tag_name");
+      if (!tag.matches("v[0-9]{1,6}[.][0-9]{1,6}[.][0-9]{1,6}(-beta[.][0-9]{1,6})?")
+          || !beta && tag.contains("-")) continue;
+      boolean apk = false;
+      for (JSONObject f : list(r, "assets")) if (str(f, "name").endsWith(".apk")) apk = true;
+      if (apk && (best.isEmpty() || compareVersions(tag, best) > 0)) best = tag;
+    }
+    return best;
+  }
+
+  void openRelease(String suffix) {
+    try {
+      startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(REPO + "/releases" + suffix)));
+    } catch (Exception e) {
+      toast("Install a browser to open GitHub");
+    }
+  }
+
+  void versions() {
+    page("Change history", this::versions, false);
+    String installed = version();
+    boolean beta = installed.contains("-");
+    LinearLayout c = card(body);
+    tag(c, beta ? "Testing · Pre-release" : "Stable");
+    head(c, "Habit Harvest " + installed);
+    TextView status =
+        small(c, "Checks public GitHub releases on request. No journal data is sent.");
+    TextView download = action(c, "View on GitHub", () -> openRelease(""));
+    download.setVisibility(View.GONE);
+    TextView check = primary(c, "Check for updates", () -> {});
+    click(
+        check,
+        () -> {
+          check.setEnabled(false);
+          status.setText("Checking GitHub…");
+          download.setVisibility(View.GONE);
+          new Thread(
+                  () -> {
+                    try {
+                      java.net.HttpURLConnection conn =
+                          (java.net.HttpURLConnection)
+                              new java.net.URL(
+                                      "https://api.github.com/repos/Parad0x008/habit-harvest/releases?per_page=30")
+                                  .openConnection();
+                      conn.setConnectTimeout(8000);
+                      conn.setReadTimeout(10000);
+                      conn.setInstanceFollowRedirects(false);
+                      conn.setUseCaches(false);
+                      conn.setRequestProperty("User-Agent", "Habit-Harvest-Android");
+                      StringBuilder json = new StringBuilder();
+                      try (Reader reader = new InputStreamReader(conn.getInputStream(), "UTF-8")) {
+                        char[] chars = new char[4096];
+                        int n;
+                        while ((n = reader.read(chars)) > 0) {
+                          json.append(chars, 0, n);
+                          if (json.length() > 4000000) throw new IOException();
+                        }
+                      } finally {
+                        conn.disconnect();
+                      }
+                      String tag = newest(new JSONArray(json.toString()), beta);
+                      if (tag.isEmpty()) throw new IOException();
+                      boolean newer = compareVersions(tag, installed) > 0;
+                      runOnUiThread(
+                          () -> {
+                            check.setEnabled(true);
+                            status.setText(
+                                newer
+                                    ? "Available · "
+                                        + tag
+                                        + (tag.contains("-") ? " (testing)" : " (stable)")
+                                    : "Up to date · " + installed);
+                            if (newer) {
+                              download.setVisibility(View.VISIBLE);
+                              click(download, () -> openRelease("/tag/" + tag));
+                            }
+                          });
+                    } catch (Exception e) {
+                      runOnUiThread(
+                          () -> {
+                            check.setEnabled(true);
+                            status.setText(
+                                "Unable to check GitHub. Check your connection or try again"
+                                    + " later.");
+                          });
+                    }
+                  })
+              .start();
+        });
+    link(c, "Browse all releases", () -> openRelease(""));
+    String[][] entries = {
+      {
+        "2.4.0 beta 1",
+        "Icon and color fixes, drag-to-reorder dashboard, daily backups, version history and GitHub"
+            + " update checks. Add resizable Today, Week and Month widgets from Settings."
+      },
+      {"2.3.0", "Habit Harvest branding, searchable icons and 20 colors."},
+      {"2.2", "Setup guides, visual pickers and complete monthly calendars."},
+      {"2.1", "Offline insights and chart smoothing."},
+      {"2.0", "Native Android screens and encrypted records."}
+    };
+    for (String[] entry : entries) {
+      head(body, entry[0]);
+      label(body, entry[1]);
+    }
+    head(body, "Mission activity");
+    List<JSONObject> logs = list(m, "audit");
+    Collections.reverse(logs);
+    if (logs.isEmpty()) small(body, "Rule edits and corrections will appear here.");
+    for (JSONObject x : logs) small(body, new Date(x.optLong("at")) + " · " + str(x, "action"));
   }
 
   void appearance() {
@@ -4177,6 +4491,14 @@ public class Main extends Activity {
         });
     field(body, p, "milestones", "Milestone day counts, comma separated");
     primary(body, "Done", this::onBackPressed);
+  }
+
+  void moveWidget(List<String> order, String key, int to) {
+    order.remove(key);
+    order.add(to, key);
+    put(p, "widgets", new JSONArray(order));
+    changed();
+    redraw();
   }
 
   void layout() {
@@ -4209,18 +4531,102 @@ public class Main extends Activity {
           put(p, "autoInsights", on);
           changed();
         });
-    head(body, "Move to top");
-    for (String k : w)
-      action(
-          body,
-          k,
-          () -> {
-            w.remove(k);
-            w.add(0, k);
-            put(p, "widgets", new JSONArray(w));
-            changed();
-            redraw();
+    head(body, "Dashboard order");
+    small(body, "Drag the handle to reorder. Tap a row to move it to the top.");
+    LinearLayout group = add(body, box(false), 4);
+    for (String key : w) {
+      int start = w.indexOf(key);
+      LinearLayout line = row(group);
+      line.setBackground(shape(surface, 16));
+      line.setMinimumHeight(dp(56));
+      TextView name = text(key, 15, ink, true);
+      pad(name, 12, 8);
+      String[] images = {
+        "ticket", "activity", "notebook_pen", "feather", "heart", "book", "flame", "star"
+      };
+      int idx = Arrays.asList(widgetOptions).indexOf(key);
+      name.setCompoundDrawables(icon(idx < 0 ? "list" : images[idx], mint, 21), null, null, null);
+      name.setCompoundDrawablePadding(dp(12));
+      flex(line, name);
+      Runnable top = () -> moveWidget(w, key, 0);
+      click(line, top);
+      line.setContentDescription(key + ", move to top");
+      TextView grip =
+          glyph(
+              line,
+              "lc_grip_vertical",
+              "Reorder " + key,
+              () ->
+                  choose(
+                      "Move " + key,
+                      w.toArray(new String[0]),
+                      target -> moveWidget(w, key, w.indexOf(target))));
+      grip.setTag("drag" + start);
+      grip.setOnTouchListener(
+          new View.OnTouchListener() {
+            float down;
+            boolean dragging;
+            int target;
+
+            public boolean onTouch(View v, MotionEvent event) {
+              switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                  down = event.getRawY();
+                  target = start;
+                  dragging = false;
+                  v.getParent().requestDisallowInterceptTouchEvent(true);
+                  break;
+                case MotionEvent.ACTION_MOVE:
+                  float delta = event.getRawY() - down;
+                  if (!dragging
+                      && Math.abs(delta) < ViewConfiguration.get(Main.this).getScaledTouchSlop())
+                    return true;
+                  dragging = true;
+                  line.setElevation(dp(8));
+                  line.setBackground(shape(raised, 16));
+                  int[] loc = new int[2];
+                  scroll.getLocationOnScreen(loc);
+                  if (event.getRawY() < loc[1] + dp(42)) scroll.scrollBy(0, -dp(10));
+                  if (event.getRawY() > loc[1] + scroll.getHeight() - dp(42))
+                    scroll.scrollBy(0, dp(10));
+                  group.getLocationOnScreen(loc);
+                  float at = event.getRawY() - loc[1];
+                  line.setTranslationY(
+                      Math.max(
+                          -line.getTop(),
+                          Math.min(
+                              group.getHeight() - line.getBottom(),
+                              at - line.getTop() - line.getHeight() / 2)));
+                  target = 0;
+                  for (int i = 0; i < w.size(); i++)
+                    if (at >= group.getChildAt(i).getTop()) target = i;
+                  for (int i = 0; i < w.size(); i++)
+                    if (i != start)
+                      group
+                          .getChildAt(i)
+                          .setTranslationY(
+                              (i > start && i <= target ? -1 : i < start && i >= target ? 1 : 0)
+                                  * (line.getHeight() + dp(8)));
+                  break;
+                case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_UP:
+                  v.getParent().requestDisallowInterceptTouchEvent(false);
+                  boolean cancelled = event.getActionMasked() == MotionEvent.ACTION_CANCEL;
+                  if (cancelled || dragging) {
+                    int dest = target;
+                    handler.post(
+                        () -> {
+                          if (!line.isAttachedToWindow()) return;
+                          if (cancelled) redraw();
+                          else moveWidget(w, key, dest);
+                        });
+                  } else v.performClick();
+                  break;
+              }
+              return true;
+            }
           });
+    }
     head(body, "Navigation");
     if (!p.has("dock"))
       put(p, "dock", new JSONArray(Arrays.asList("Calendar", "Moments", "Insights")));
@@ -4307,6 +4713,7 @@ public class Main extends Activity {
           "You can still use Android device unlock.",
           () -> {
             sp.edit().remove("pin").remove("retry").remove("misses").commit();
+            Widgets.refresh(this);
             if (!sp.getBoolean("lock", false))
               getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
             redraw();
@@ -4352,6 +4759,7 @@ public class Main extends Activity {
                       toast("Could not save PIN");
                       return;
                     }
+                    Widgets.refresh(this);
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
                     toast("PIN enabled");
                     redraw();
@@ -4433,6 +4841,194 @@ public class Main extends Activity {
             });
   }
 
+  public static class Daily extends android.app.job.JobService {
+    static final int ID = 7422;
+    static final String KEY = "dailyCopies";
+
+    static File dir(Context c) {
+      return new File(c.getNoBackupFilesDir(), "daily");
+    }
+
+    static List<String> dates(Context c) {
+      List<String> names = new ArrayList<>();
+      String[] files = dir(c).list();
+      if (files != null)
+        for (String name : files) if (name.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) names.add(name);
+      Collections.sort(names, Collections.reverseOrder());
+      return names;
+    }
+
+    static void schedule(Context c, boolean enabled) {
+      android.app.job.JobScheduler scheduler =
+          c.getSystemService(android.app.job.JobScheduler.class);
+      if (!enabled) {
+        scheduler.cancel(ID);
+        return;
+      }
+      if (scheduler.getPendingJob(ID) == null) {
+        android.app.job.JobInfo job =
+            new android.app.job.JobInfo.Builder(ID, new ComponentName(c, Daily.class))
+                .setPersisted(true)
+                .setPeriodic(86400000L)
+                .build();
+        require(scheduler.schedule(job) == 1, "Cannot schedule daily backup");
+      }
+    }
+
+    static synchronized void clear(Context c) {
+      for (String name : dates(c)) new android.util.AtomicFile(new File(dir(c), name)).delete();
+      c.getSharedPreferences("mission", 0).edit().remove("dailyStamp").apply();
+    }
+
+    static synchronized void write(Context c, String encrypted, String date) throws Exception {
+      require(
+          encrypted.startsWith("M2.") && parse(Vault.open(encrypted)).has("m"), "No saved mission");
+      File directory = dir(c);
+      if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException();
+      android.util.AtomicFile file = new android.util.AtomicFile(new File(directory, date));
+      FileOutputStream stream = file.startWrite();
+      try {
+        stream.write(encrypted.getBytes("UTF-8"));
+        file.finishWrite(stream);
+      } catch (Exception e) {
+        file.failWrite(stream);
+        throw e;
+      }
+      List<String> names = dates(c);
+      for (int i = 7; i < names.size(); i++)
+        new android.util.AtomicFile(new File(directory, names.get(i))).delete();
+      c.getSharedPreferences("mission", 0)
+          .edit()
+          .putString("dailyStamp", date)
+          .remove("dailyError")
+          .apply();
+    }
+
+    static synchronized boolean backup(Context c, boolean manual) {
+      SharedPreferences prefs = c.getSharedPreferences("mission", 0);
+      String date = LocalDate.now().toString();
+      if (!manual
+          && (!prefs.getBoolean(KEY, false) || date.equals(prefs.getString("dailyStamp", ""))))
+        return true;
+      try (SQLiteDatabase db =
+          SQLiteDatabase.openDatabase(
+              c.getDatabasePath("daily").getPath(), null, SQLiteDatabase.OPEN_READONLY)) {
+        StringBuilder data = new StringBuilder();
+        try (Cursor row =
+            db.rawQuery("SELECT substr(data,1,100000),length(data) FROM state WHERE id=1", null)) {
+          if (!row.moveToFirst()) return false;
+          data.append(row.getString(0));
+          int length = row.getInt(1);
+          for (int i = 100001; i <= length; i += 100000)
+            try (Cursor chunk =
+                db.rawQuery(
+                    "SELECT substr(data,?,100000) FROM state WHERE id=1", new String[] {"" + i})) {
+              if (!chunk.moveToFirst()) return false;
+              data.append(chunk.getString(0));
+            }
+        }
+        write(c, data.toString(), date);
+        return true;
+      } catch (Exception problem) {
+        prefs.edit().putBoolean("dailyError", true).apply();
+        return false;
+      }
+    }
+
+    public boolean onStartJob(android.app.job.JobParameters params) {
+      new Thread(() -> jobFinished(params, !backup(this, false))).start();
+      return true;
+    }
+
+    public boolean onStopJob(android.app.job.JobParameters params) {
+      return true;
+    }
+  }
+
+  void makeDaily() {
+    if (!save()) return;
+    LinearLayout screen = body;
+    new Thread(
+            () -> {
+              boolean ok = Daily.backup(getApplicationContext(), true);
+              runOnUiThread(
+                  () -> {
+                    if (!isDestroyed() && screen == body) {
+                      toast(ok ? "Daily backup saved" : "Backup failed. Check device storage.");
+                      redraw();
+                    }
+                  });
+            })
+        .start();
+  }
+
+  void backupControls() {
+    head(body, "Backup & restore");
+    toggle(
+        body,
+        "Automatic daily backup",
+        sp.getBoolean(Daily.KEY, false),
+        enabled -> {
+          try {
+            Daily.schedule(this, enabled);
+            sp.edit().putBoolean(Daily.KEY, enabled).apply();
+            if (enabled) makeDaily();
+            else redraw();
+          } catch (Exception e) {
+            toast("Could not schedule backup");
+            redraw();
+          }
+        });
+    small(
+        body,
+        "Seven encrypted daily copies on this phone. Android may delay a backup. Uninstalling"
+            + " removes these copies. Export an encrypted backup to keep it separately.");
+    if (sp.getBoolean("dailyError", false))
+      small(body, "Last backup failed. Check storage and try again.").setTextColor(coral);
+    item(
+        body,
+        "lc_archive",
+        "Back up now",
+        sp.contains("dailyStamp")
+            ? "Last saved " + sp.getString("dailyStamp", "")
+            : "No daily copies yet",
+        this::makeDaily);
+  }
+
+  void dailyCopies() {
+    List<String> dates = Daily.dates(this);
+    if (dates.isEmpty()) return;
+    head(body, "Daily copies");
+    for (String date : dates)
+      item(
+          body,
+          "calendar_days",
+          pretty(LocalDate.parse(date)),
+          "Review and restore",
+          () -> {
+            try {
+              preview(
+                  unpack(
+                      new String(
+                          new android.util.AtomicFile(new File(Daily.dir(this), date)).readFully(),
+                          "UTF-8")));
+            } catch (Exception e) {
+              toast("Could not read this copy");
+            }
+          });
+    link(
+        body,
+        "Delete daily copies",
+        () ->
+            confirm(
+                "Delete all daily copies?",
+                "Your current mission stays on this phone.",
+                () -> {
+                  Daily.clear(this);
+                  redraw();
+                }));
+  }
+
   void privacy() {
     page("Privacy & data", this::privacy, false);
     action(body, sp.contains("pin") ? "Remove app PIN" : "Set app PIN", this::configurePin);
@@ -4447,6 +5043,7 @@ public class Main extends Activity {
             return;
           }
           sp.edit().putBoolean("lock", enabled).apply();
+          Widgets.refresh(this);
           if (enabled) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
           else if (!sp.contains("pin"))
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -4455,6 +5052,7 @@ public class Main extends Activity {
         body,
         "Local records are encrypted with a device key. Export before clearing storage or"
             + " uninstalling.");
+    backupControls();
     primary(
         body,
         "Encrypted backup",
@@ -4533,6 +5131,7 @@ public class Main extends Activity {
 
   void recovery() {
     action(body, "Import or restore", this::importFile);
+    dailyCopies();
     head(body, "Recovery snapshots");
     small(body, "Two recent daily copies plus a safety copy before restore.");
     for (int i = 2; i <= 4; i++) {
@@ -4787,6 +5386,7 @@ public class Main extends Activity {
 
     public void onReceive(Context c, Intent i) {
       SharedPreferences sp = prefs(c);
+      Widgets.refresh(c);
       if ("later".equals(i.getAction())) {
         int delay = parse(sp.getString("config", "{}")).optInt("snooze", 15);
         sp.edit().putLong("snooze", System.currentTimeMillis() + delay * 60000L).apply();

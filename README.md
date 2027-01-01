@@ -117,18 +117,34 @@ Version 2.3.0 is about **2.4 MiB**. [Latest checksum](https://github.com/Parad0x
 
 | What happens on your phone | What you control |
 | --- | --- |
-| The app requests **no internet permission**. Check-ins, charts and reminders work offline. | No account or cloud service is needed. You decide when to export a file. |
+| Stable 2.3.0 requests no internet permission. The 2.4 beta uses internet access only for a GitHub release check when you request it. Check-ins, charts and reminders work offline. | No account or cloud service is needed. You decide when to export a file. |
 | Local records use **AES-256-GCM** with a device key held in Android Keystore. | Set an app PIN or use device unlock under **Settings → Privacy & data**. |
-| Android automatic backup is disabled. | Use **Encrypted backup** before changing phones. Keep the password safe and protect readable CSV exports. |
+| Android cloud backup is disabled. The beta offers seven encrypted daily copies on this phone. Clearing app data or uninstalling removes them. | Use **Encrypted backup** before changing phones. Keep the password safe and protect readable CSV exports. |
 
 ## Releases
 
 | Version | Channel | Highlights |
 | --- | --- | --- |
+| [2.4.0-beta.1](https://github.com/Parad0x008/habit-harvest/releases/tag/v2.4.0-beta.1) | **Testing only** | Icon and colour fixes, draggable dashboard, release history, on-demand GitHub checks, optional daily backups and three resizable home screen widgets |
 | [2.3.0](https://github.com/Parad0x008/habit-harvest/releases/tag/v2.3.0) | **Stable** | Habit Harvest name and launcher icon, searchable icons and expanded colours |
 | 2.2 | Previous | Guided setup, full month layout and visual pickers |
 | 2.1 | Previous | Offline insights and chart smoothing |
 | 2.0 | Previous | Native Android app and encrypted local records |
+
+> **Testing the beta?** Make an encrypted export before installing. The beta updates the stable app in place. Android blocks installing a lower version over the beta. Keep your export if you plan to uninstall and return to stable.
+
+<details>
+<summary><b>Testing preview</b> · Android home screen widgets</summary>
+
+| Month on the launcher | Per-widget settings |
+|:---:|:---:|
+| <img src="docs/screenshots/beta-month.png" width="240" alt="Month widget with progress, streak and check-in shortcut"> | <img src="docs/screenshots/beta-widgets.png" width="240" alt="Choose a theme, shortcut and privacy setting for each widget"> |
+
+Open **Settings → Home screen widgets** to pin Today, Week or Month. Long press to resize, up to the space available on the launcher. App lock hides progress automatically.
+
+In **Settings → Privacy & data**, enable automatic daily backup to keep seven encrypted daily copies on your phone. Android may delay background jobs. Keep an encrypted export for recovery after uninstalling.
+
+</details>
 
 [Browse all releases](https://github.com/Parad0x008/habit-harvest/releases) · [Report a bug](https://github.com/Parad0x008/habit-harvest/issues/new)
 

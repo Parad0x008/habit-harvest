@@ -11,7 +11,7 @@ java -cp "$o/tests:$o/json.jar:$android" app.mission365.daily.Checks
 "$b/aapt2" compile --dir android/res -o "$o/res.zip"
 "$b/aapt2" compile --dir .tools/glyphs/res -o "$o/icons.zip"
 "$b/aapt2" link -I "$android" --manifest native/AndroidManifest.xml --java "$o/src" -o "$o/base.apk" "$o/res.zip" "$o/icons.zip"
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$android:$b/core-lambda-stubs.jar" -d "$o/classes" native/{Main,Rules,Schedule,Patterns,Vault,TrendChart}.java "$o/src/app/mission365/daily/R.java"
+javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$android:$b/core-lambda-stubs.jar" -d "$o/classes" native/{Main,Widgets,Rules,Schedule,Patterns,Vault,TrendChart}.java "$o/src/app/mission365/daily/R.java"
 jar cf "$o/classes.jar" -C "$o/classes" .
 "$b/d8" --min-api 26 --lib "$android" --output "$o" "$o/classes.jar"
 jar uf "$o/base.apk" -C "$o" classes.dex -C native assets
