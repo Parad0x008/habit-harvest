@@ -234,7 +234,7 @@ There is no automatic cloud sync. Transfer an encrypted backup manually. Keep th
 <p align="center">
 <a href="https://github.com/Parad0x008/habit-harvest/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Parad0x008/habit-harvest?style=flat&amp;color=ffcc72&amp;labelColor=173934"></a>
 <a href="https://github.com/Parad0x008/habit-harvest/issues"><img alt="Open issues" src="https://img.shields.io/github/issues/Parad0x008/habit-harvest?color=176451&amp;labelColor=173934"></a>
-<img alt="Repository size" src="https://img.shields.io/github/repo-size/Parad0x008/habit-harvest?color=176451&amp;labelColor=173934">
+<img alt="APK size" src="https://img.shields.io/github/size/Parad0x008/habit-harvest/release/Habit-Harvest.apk?label=APK&amp;color=176451&amp;labelColor=173934">
 </p>
 
 [![Habit Harvest · One day at a time. Back to top.](docs/screenshots/footer.png)](#top)
