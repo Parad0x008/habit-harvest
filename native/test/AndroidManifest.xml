@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.mission365.test">
+<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+<application android:label="Mission device checks"/>
+<instrumentation android:name="app.mission365.daily.DeviceTests" android:targetPackage="app.mission365.daily"/>
+</manifest>

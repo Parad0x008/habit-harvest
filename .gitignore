@@ -1,0 +1,20 @@
+# This repository publishes the native app only.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/generate-icons.mjs
+!/preview.sh
+!/native/
+!/android/
+/android/*
+!/android/res/
+!/docs/
+/docs/*
+!/docs/screenshots/
+!/release/
+!/.github/
+*.jks
+*.keystore
+*.idsig
+.env*

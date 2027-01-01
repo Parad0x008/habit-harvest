@@ -1,0 +1,53 @@
+name: Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
+      - run: bash preview.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Habit-Harvest-preview-${{ github.run_number }}
+          path: Habit-Harvest-preview.apk
+          retention-days: 14
+  publish:
+    needs: preview
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish new signed versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          b="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -f "$b/apksigner" ]]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"; fi
+          apk=release/Habit-Harvest.apk
+          "$b/apksigner" verify --print-certs "$apk" > cert.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 72a86d35fa6175e4bd2c11785b6912cad9031c3ee79b5ac713626d8e2168fc78' cert.txt
+          "$b/aapt" dump badging "$apk" > info.txt
+          version=$(sed -n "s/^package: name='app.mission365.daily'.*versionName='\([^']*\)'.*/\1/p" info.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if gh release view "v$version" >/dev/null 2>&1; then exit 0; fi
+          grep -F "android:versionName=\"$version\"" native/AndroidManifest.xml
+          (cd release && sha256sum Habit-Harvest.apk > SHA256SUMS)
+          gh release create "v$version" "$apk" release/SHA256SUMS --target "$GITHUB_SHA" --title "Habit Harvest $version" --notes-file release/notes.md
